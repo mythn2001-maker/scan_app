@@ -1,0 +1,59 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tìm thư mục dự án
+        run: |
+          P=$(find . -name pubspec.yaml -not -path "*/.*" | head -n 1)
+          if [ -z "$P" ]; then
+            echo "Không thấy pubspec.yaml trong repository. Các file hiện có:"
+            find . -not -path "./.git/*" | head -n 60
+            exit 1
+          fi
+          echo "PROJECT_DIR=$(dirname $P)" >> $GITHUB_ENV
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Tạo khung Android (không đụng vào code trong lib/)
+        run: |
+          flutter create --platforms=android --org com.example --project-name scan_app /tmp/scaffold
+          cp -r /tmp/scaffold/android ./android
+
+      - name: Cấu hình Android (quyền camera, minSdk)
+        run: |
+          sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA"/>\n    <application#' android/app/src/main/AndroidManifest.xml
+          sed -i 's/flutter\.minSdkVersion/24/' android/app/build.gradle*
+          grep -n "minSdk" android/app/build.gradle*
+
+      # Dùng khoá ký cố định để cài đè bản mới không bị báo xung đột chữ ký.
+      - name: Dùng khoá ký cố định
+        run: |
+          mkdir -p ~/.android
+          cp ci/debug.keystore ~/.android/debug.keystore
+
+      - run: flutter pub get
+
+      - name: Build APK (tách theo CPU để nhẹ)
+        run: flutter build apk --release --split-per-abi --split-debug-info=build/symbols
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scan-app-apk
+          path: build/app/outputs/flutter-apk/*-release.apk
