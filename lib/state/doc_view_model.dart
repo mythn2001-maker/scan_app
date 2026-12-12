@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import '../data/doc_repository.dart';
+import '../data/library.dart';
 import '../data/settings_store.dart';
 import '../models/scan_doc.dart';
 import '../services/ocr_service.dart';
@@ -93,6 +94,11 @@ class DocViewModel extends ChangeNotifier {
 
   Future<void> addPages(List<String> paths) =>
       _guard(() => _repo.addPages(docId, paths));
+
+  Future<bool> split(Set<int> pageIds) async {
+    await _guard(() => _repo.split(docId, pageIds, '${doc?.title} (tách)'));
+    return error == null;
+  }
 
   // ----------------------------------------------------------- chữ ký
 

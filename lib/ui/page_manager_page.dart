@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../services/pdf_import.dart';
 import '../state/doc_view_model.dart';
 import 'common.dart';
+import 'split_page.dart';
 
 /// Quản lý trang: kéo thả sắp xếp, xoay, xoá, thêm trang.
 class PageManagerPage extends StatelessWidget {
@@ -60,7 +61,25 @@ class PageManagerPage extends StatelessWidget {
       builder: (context, _) {
         final pages = vm.pages;
         return Scaffold(
-          appBar: AppBar(title: const Text('Quản lý trang')),
+          appBar: AppBar(title: const Text('Quản lý trang'), actions: [
+            IconButton(
+              tooltip: 'Tách trang',
+              icon: const Icon(Icons.call_split),
+              onPressed: vm.busy
+                  ? null
+                  : () async {
+                      final ids = await Navigator.push<Set<int>>(
+                        context,
+                        MaterialPageRoute(builder: (_) => SplitPage(vm: vm)),
+                      );
+                      if (ids == null) return;
+                      final ok = await vm.split(ids);
+                      if (ok && context.mounted) {
+                        toast(context, 'Đã tạo tài liệu mới ở trang chủ');
+                      }
+                    },
+            ),
+          ]),
           body: Stack(
             children: [
               ReorderableListView.builder(

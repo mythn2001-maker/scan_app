@@ -15,6 +15,8 @@ class DocRepository {
 
   final AppDatabase _adb;
   Database get _db => _adb.db;
+  AppDatabase get adb => _adb;
+  Future<void> purge(int docId) => _purge(docId);
 
   File _file(String rel) => File(p.join(_adb.root.path, rel));
   Directory _docDir(int id) => Directory(p.join(_adb.root.path, 'd$id'));

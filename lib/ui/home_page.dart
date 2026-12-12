@@ -1,10 +1,14 @@
 import 'package:cunning_document_scanner/cunning_document_scanner.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:share_plus/share_plus.dart';
+import '../data/library.dart';
 import '../models/scan_doc.dart';
 import '../state/app_scope.dart';
 import '../state/home_view_model.dart';
 import 'common.dart';
 import 'doc_page.dart';
+import 'trash_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -21,6 +25,47 @@ class _HomePageState extends State<HomePage> {
 
   void _toggle(int id) =>
       setState(() => _sel.contains(id) ? _sel.remove(id) : _sel.add(id));
+
+  Future<void> _merge() async {
+    final ids = _sel.toList();
+    final name = await promptText(context,
+        title: 'Tên tài liệu gộp', initial: 'Tài liệu gộp');
+    if (name == null || name.isEmpty || !mounted) return;
+    final repo = AppScope.of(context).repo;
+    try {
+      await withProgress(context, () => repo.merge(ids, name));
+      if (!mounted) return;
+      setState(_sel.clear);
+      await vm.load();
+      if (mounted) toast(context, 'Đã gộp. Mở tài liệu mới để Xuất PDF.');
+    } catch (e) {
+      if (mounted) toast(context, 'Không gộp được: $e');
+    }
+  }
+
+  Future<void> _menu(String v) async {
+    final repo = AppScope.of(context).repo;
+    try {
+      if (v == 'trash') {
+        await Navigator.push(context,
+            MaterialPageRoute(builder: (_) => TrashPage(repo: repo)));
+      } else if (v == 'backup') {
+        final file = await withProgress(context, repo.backup);
+        await Share.shareXFiles([XFile(file.path)]);
+        return;
+      } else {
+        final r = await FilePicker.platform
+            .pickFiles(type: FileType.custom, allowedExtensions: ['zip']);
+        final path = r?.files.single.path;
+        if (path == null || !mounted) return;
+        final n = await withProgress(context, () => repo.importBackup(path));
+        if (mounted) toast(context, 'Đã khôi phục $n tài liệu');
+      }
+      await vm.load();
+    } catch (e) {
+      if (mounted) toast(context, 'Lỗi: $e');
+    }
+  }
 
   Future<void> _trashSelected() async {
     final docs = vm.docs.where((d) => _sel.contains(d.id)).toList();
@@ -215,6 +260,12 @@ class _HomePageState extends State<HomePage> {
                   onPressed: () =>
                       setState(() => _sel.addAll(vm.docs.map((d) => d.id))),
                 ),
+                if (_sel.length > 1)
+                  IconButton(
+                    tooltip: 'Gộp',
+                    icon: const Icon(Icons.merge),
+                    onPressed: _merge,
+                  ),
                 IconButton(
                   tooltip: 'Xoá',
                   icon: const Icon(Icons.delete_outline),
@@ -249,6 +300,14 @@ class _HomePageState extends State<HomePage> {
                 vm.setQuery('');
               }
             },
+          ),
+          PopupMenuButton<String>(
+            onSelected: _menu,
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'trash', child: Text('Thùng rác')),
+              PopupMenuItem(value: 'backup', child: Text('Sao lưu')),
+              PopupMenuItem(value: 'restore', child: Text('Khôi phục từ file')),
+            ],
           ),
         ],
       ),
