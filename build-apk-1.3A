@@ -48,6 +48,19 @@ jobs:
           sed -i 's/flutter\.minSdkVersion/24/' android/app/build.gradle*
           grep -n "minSdk" android/app/build.gradle*
 
+      # ML Kit tham chiếu cả bộ nhận dạng Trung/Nhật/Hàn/Devanagari mà app không dùng.
+      - name: Bỏ qua lớp ML Kit không dùng (sửa lỗi R8)
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          cat >> android/app/proguard-rules.pro <<'EOF'
+          -dontwarn com.google.mlkit.vision.text.chinese.**
+          -dontwarn com.google.mlkit.vision.text.devanagari.**
+          -dontwarn com.google.mlkit.vision.text.japanese.**
+          -dontwarn com.google.mlkit.vision.text.korean.**
+          EOF
+          F=$(ls android/app/build.gradle* | head -n 1)
+          printf '\nandroid { buildTypes { getByName("release") { proguardFiles("proguard-rules.pro") } } }\n' >> "$F"
+
       # Dùng khoá ký cố định để cài đè bản mới không bị báo xung đột chữ ký.
       - name: Dùng khoá ký cố định
         working-directory: ${{ env.PROJECT_DIR }}
