@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -130,6 +131,42 @@ class _DocPageState extends State<DocPage> {
     if (opt == null || !mounted) return;
     final file = await vm.exportPdf(opt);
     if (file == null || !mounted) return;
+
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.save_alt),
+              title: const Text('Lưu vào máy'),
+              onTap: () => Navigator.pop(ctx, 'save'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.share),
+              title: const Text('Chia sẻ'),
+              onTap: () => Navigator.pop(ctx, 'share'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (action == null || !mounted) return;
+    if (action == 'save') {
+      try {
+        final path = await FilePicker.platform.saveFile(
+          fileName: file.uri.pathSegments.last,
+          type: FileType.custom,
+          allowedExtensions: ['pdf'],
+          bytes: await file.readAsBytes(),
+        );
+        if (path != null && mounted) toast(context, 'Đã lưu file PDF');
+      } catch (e) {
+        if (mounted) toast(context, 'Không lưu được: $e');
+      }
+      return;
+    }
     await Share.shareXFiles([XFile(file.path)], subject: _title);
   }
 

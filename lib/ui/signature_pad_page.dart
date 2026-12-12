@@ -15,11 +15,13 @@ class SignaturePadPage extends StatefulWidget {
 class _SignaturePadPageState extends State<SignaturePadPage> {
   final List<List<Offset>> _strokes = [];
   bool _saving = false;
+  static const _colors = [Color(0xFF111111), Color(0xFF1A3FB0), Color(0xFFC62828)];
+  Color _color = _colors.first;
 
   Future<void> _save() async {
     setState(() => _saving = true);
     try {
-      final png = await SignatureService.render(_strokes);
+      final png = await SignatureService.render(_strokes, color: _color);
       if (png == null) {
         if (mounted) toast(context, 'Hãy ký vào khung trước.');
         return;
@@ -35,12 +37,29 @@ class _SignaturePadPageState extends State<SignaturePadPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Chữ ký của bạn')),
-      body: Padding(
+      body: SafeArea(
+        child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           children: [
             const Text('Ký vào khung bên dưới bằng ngón tay.'),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                for (final c in _colors)
+                  IconButton(
+                    onPressed: () => setState(() => _color = c),
+                    icon: CircleAvatar(
+                      radius: 16,
+                      backgroundColor: c,
+                      child: c == _color
+                          ? const Icon(Icons.check, color: Colors.white, size: 18)
+                          : null,
+                    ),
+                  ),
+              ],
+            ),
             Expanded(
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -56,7 +75,7 @@ class _SignaturePadPageState extends State<SignaturePadPage> {
                     onPanUpdate: (d) =>
                         setState(() => _strokes.last.add(d.localPosition)),
                     child: CustomPaint(
-                      painter: _PadPainter(_strokes),
+                      painter: _PadPainter(_strokes, _color),
                       child: const SizedBox.expand(),
                     ),
                   ),
@@ -83,19 +102,20 @@ class _SignaturePadPageState extends State<SignaturePadPage> {
             ),
           ],
         ),
-      ),
+      )),
     );
   }
 }
 
 class _PadPainter extends CustomPainter {
-  _PadPainter(this.strokes);
+  _PadPainter(this.strokes, this.color);
+  final Color color;
   final List<List<Offset>> strokes;
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = const Color(0xFF111111)
+      ..color = color
       ..strokeWidth = 3.5
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round

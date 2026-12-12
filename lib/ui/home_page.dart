@@ -17,6 +17,33 @@ class _HomePageState extends State<HomePage> {
   late final HomeViewModel vm;
   bool _inited = false;
   bool _searching = false;
+  final Set<int> _sel = {};
+
+  void _toggle(int id) =>
+      setState(() => _sel.contains(id) ? _sel.remove(id) : _sel.add(id));
+
+  Future<void> _trashSelected() async {
+    final docs = vm.docs.where((d) => _sel.contains(d.id)).toList();
+    setState(_sel.clear);
+    for (final d in docs) {
+      await vm.trash(d);
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(
+        content: Text('Đã xoá ${docs.length} tài liệu'),
+        duration: const Duration(seconds: 6),
+        action: SnackBarAction(
+          label: 'Hoàn tác',
+          onPressed: () async {
+            for (final d in docs) {
+              await vm.undoTrash(d.id);
+            }
+          },
+        ),
+      ));
+  }
   final _search = TextEditingController();
 
   @override
@@ -167,15 +194,45 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
+    return PopScope(
+      canPop: _sel.isEmpty,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(_sel.clear);
+      },
+      child: Scaffold(
+      appBar: _sel.isNotEmpty
+          ? AppBar(
+              leading: IconButton(
+                tooltip: 'Bỏ chọn',
+                icon: const Icon(Icons.close),
+                onPressed: () => setState(_sel.clear),
+              ),
+              title: Text('Đã chọn ${_sel.length}'),
+              actions: [
+                IconButton(
+                  tooltip: 'Chọn tất cả',
+                  icon: const Icon(Icons.select_all),
+                  onPressed: () =>
+                      setState(() => _sel.addAll(vm.docs.map((d) => d.id))),
+                ),
+                IconButton(
+                  tooltip: 'Xoá',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: _trashSelected,
+                ),
+              ],
+            )
+          : AppBar(
         title: _searching
             ? TextField(
                 controller: _search,
                 autofocus: true,
                 decoration: const InputDecoration(
                     hintText: 'Tìm tài liệu...', border: InputBorder.none),
-                onChanged: vm.setQuery,
+                onChanged: (q) {
+                  setState(_sel.clear);
+                  vm.setQuery(q);
+                },
               )
             : const Text('Scan tài liệu'),
         actions: [
@@ -183,7 +240,10 @@ class _HomePageState extends State<HomePage> {
             tooltip: _searching ? 'Đóng tìm kiếm' : 'Tìm kiếm',
             icon: Icon(_searching ? Icons.close : Icons.search),
             onPressed: () {
-              setState(() => _searching = !_searching);
+              setState(() {
+                _sel.clear();
+                _searching = !_searching;
+              });
               if (!_searching) {
                 _search.clear();
                 vm.setQuery('');
@@ -222,7 +282,10 @@ class _HomePageState extends State<HomePage> {
                       child: ChoiceChip(
                         label: const Text('Tất cả'),
                         selected: vm.folder == null,
-                        onSelected: (_) => vm.selectFolder(null),
+                        onSelected: (_) {
+                          setState(_sel.clear);
+                          vm.selectFolder(null);
+                        },
                       ),
                     ),
                     for (final n in vm.folders)
@@ -231,7 +294,10 @@ class _HomePageState extends State<HomePage> {
                         child: ChoiceChip(
                           label: Text(n),
                           selected: vm.folder == n,
-                          onSelected: (_) => vm.selectFolder(n),
+                          onSelected: (_) {
+                            setState(_sel.clear);
+                            vm.selectFolder(n);
+                          },
                         ),
                       ),
                   ],
@@ -246,7 +312,7 @@ class _HomePageState extends State<HomePage> {
         icon: const Icon(Icons.document_scanner),
         label: const Text('Quét'),
       ),
-    );
+    ));
   }
 
   Widget _body() {
@@ -288,7 +354,8 @@ class _HomePageState extends State<HomePage> {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => _open(d.id),
+        onTap: () => _sel.isEmpty ? _open(d.id) : _toggle(d.id),
+        onLongPress: () => _toggle(d.id),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -322,7 +389,13 @@ class _HomePageState extends State<HomePage> {
                       ],
                     ),
                   ),
-                  PopupMenuButton<String>(
+                  if (_sel.isNotEmpty)
+                    Checkbox(
+                      value: _sel.contains(d.id),
+                      onChanged: (_) => _toggle(d.id),
+                    )
+                  else
+                    PopupMenuButton<String>(
                     onSelected: (v) {
                       switch (v) {
                         case 'rename':

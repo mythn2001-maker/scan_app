@@ -1,5 +1,7 @@
 import 'package:cunning_document_scanner/cunning_document_scanner.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../services/pdf_import.dart';
 import '../state/doc_view_model.dart';
 import 'common.dart';
 
@@ -9,7 +11,37 @@ class PageManagerPage extends StatelessWidget {
   final DocViewModel vm;
 
   Future<void> _addPages(BuildContext context) async {
+    final source = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.document_scanner),
+              title: const Text('Quét hoặc chọn ảnh'),
+              onTap: () => Navigator.pop(ctx, 'scan'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.picture_as_pdf),
+              title: const Text('Thêm từ file PDF'),
+              onTap: () => Navigator.pop(ctx, 'pdf'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null) return;
     try {
+      if (source == 'pdf') {
+        final r = await FilePicker.platform.pickFiles(
+            type: FileType.custom, allowedExtensions: ['pdf']);
+        final path = r?.files.single.path;
+        if (path == null) return;
+        if (context.mounted) toast(context, 'Đang đọc file PDF...');
+        await vm.addPages(await pdfToImages(path));
+        return;
+      }
       final paths = await CunningDocumentScanner.getPictures(
         noOfPages: 20,
         isGalleryImportAllowed: true,

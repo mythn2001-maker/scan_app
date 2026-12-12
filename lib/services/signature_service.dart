@@ -4,7 +4,8 @@ import 'package:flutter/material.dart';
 
 class SignatureService {
   /// Vẽ các nét thành PNG nền trong suốt, tự cắt sát nét và rộng 600 px.
-  static Future<Uint8List?> render(List<List<Offset>> strokes) async {
+  static Future<Uint8List?> render(List<List<Offset>> strokes,
+      {Color color = const Color(0xFF111111)}) async {
     final pts = [for (final s in strokes) ...s];
     if (pts.length < 2) return null;
 
@@ -29,12 +30,12 @@ class SignatureService {
     canvas.translate(-minX + pad, -minY + pad);
 
     final stroke = Paint()
-      ..color = const Color(0xFF111111)
+      ..color = color
       ..strokeWidth = 3.5
       ..style = PaintingStyle.stroke
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
-    final dot = Paint()..color = const Color(0xFF111111);
+    final dot = Paint()..color = color;
 
     for (final s in strokes) {
       if (s.isEmpty) continue;
