@@ -1,6 +1,12 @@
-# Scan tài liệu v1.3 (Flutter)
+# Scan tài liệu v1.6 (Flutter)
 
 Quét giấy tờ (tự tìm viền, nắn phẳng), bộ lọc, quản lý trang, thẻ ID/CCCD lên A4, ký tên, OCR tiếng Việt offline, xuất PDF nhẹ hoặc PDF tìm kiếm được.
+
+## Mới ở v1.6
+- **Khôi phục từ file** chọn được cả bản sao lưu (.zip), file PDF và ảnh (JPG, PNG, WebP, BMP) đã lưu trong máy. Mỗi PDF thành một tài liệu, các ảnh đã chọn gộp thành một tài liệu.
+- **Nhập ảnh / Nhập PDF** ngay ở trang chủ: chọn file hoặc hình có sẵn từ thư mục/thư viện của điện thoại. Hàng nút ở trang chủ được căn lại thành 3 nút đều nhau (Nhập ảnh, Nhập PDF, Thẻ ID / CCCD).
+- **Chèn hình (logo, dấu mộc)** giống chữ ký: nút "Chèn hình" ở mỗi trang. Chọn ảnh từ máy, kéo đặt vị trí, chỉnh cỡ, có thể chèn nhiều hình trên một trang, tuỳ chọn "Xoá nền trắng" cho dấu mộc/logo chụp trên giấy, và "Áp dụng cho tất cả trang". Hình là lớp phủ, được in vào PDF và JPG khi xuất, và được giữ khi sao lưu, gộp, tách tài liệu.
+- CSDL nâng lên phiên bản 3 (thêm bảng `overlays`, tự nâng cấp từ v1.5, không mất dữ liệu).
 
 ## Mới ở v1.3
 - **PDF tìm kiếm được**: OCR trên máy rồi chèn lớp chữ vô hình đúng vị trí, mở bằng trình đọc PDF là tìm/sao chép được chữ.
@@ -20,11 +26,12 @@ lib/
   data/      app_database.dart        # SQLite (có migration)
              doc_repository.dart      # nguồn dữ liệu duy nhất (DB + file ảnh)
              settings_store.dart
-  services/  image_jobs.dart          # lọc/xoay/nén/dán chữ ký, chạy trong isolate
+  services/  overlay_service.dart     # chuẩn bị hình chèn (PNG trong suốt)
+             image_jobs.dart          # lọc/xoay/nén/dán chữ ký, chạy trong isolate
              pdf_exporter.dart        # PDF + OCR + chữ ký + watermark
              signature_service.dart, ocr_service.dart
   state/     home_view_model.dart, doc_view_model.dart, app_scope.dart
-  ui/        home_page, doc_page, page_manager_page, sign_page,
+  ui/        home_page, doc_page, page_manager_page, sign_page, overlay_page,
              signature_pad_page, export_dialog, page_canvas, common
 assets/fonts/BeVietnamPro-Regular.ttf  # font tiếng Việt cho PDF (SIL OFL, xem OFL.txt)
 ```

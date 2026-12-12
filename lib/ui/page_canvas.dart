@@ -9,12 +9,14 @@ class PageCanvas extends StatelessWidget {
     required this.file,
     this.signature,
     this.placement,
+    this.overlays = const [],
     this.cacheWidth = 1600,
   });
 
   final File file;
   final Signature? signature;
   final SigPlacement? placement;
+  final List<OverlayItem> overlays;
   final int cacheWidth;
 
   @override
@@ -34,6 +36,24 @@ class PageCanvas extends StatelessWidget {
             child: Text('Không đọc được ảnh'),
           ),
         ),
+        if (overlays.isNotEmpty)
+          Positioned.fill(
+            child: LayoutBuilder(
+              builder: (_, c) => Stack(
+                children: [
+                  for (final o in overlays)
+                    Positioned(
+                      left: o.x * c.maxWidth,
+                      top: o.y * c.maxHeight,
+                      width: o.w * c.maxWidth,
+                      height: o.w * c.maxWidth / o.aspect,
+                      child: Image.file(o.file,
+                          fit: BoxFit.fill, gaplessPlayback: true),
+                    ),
+                ],
+              ),
+            ),
+          ),
         if (sig != null && pl != null)
           Positioned.fill(
             child: LayoutBuilder(

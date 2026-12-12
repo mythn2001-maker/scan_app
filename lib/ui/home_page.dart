@@ -54,12 +54,16 @@ class _HomePageState extends State<HomePage> {
         await Share.shareXFiles([XFile(file.path)]);
         return;
       } else {
-        final r = await FilePicker.platform
-            .pickFiles(type: FileType.custom, allowedExtensions: ['zip']);
-        final path = r?.files.single.path;
-        if (path == null || !mounted) return;
-        final n = await withProgress(context, () => repo.importBackup(path));
-        if (mounted) toast(context, 'Đã khôi phục $n tài liệu');
+        // Chọn được cả bản sao lưu (.zip), file PDF và ảnh đã lưu trong máy.
+        final r = await FilePicker.platform.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: kRestoreExts,
+          allowMultiple: true,
+        );
+        final paths = r?.files.map((f) => f.path).whereType<String>().toList();
+        if (paths == null || paths.isEmpty || !mounted) return;
+        final msg = await withProgress(context, () => vm.restoreFiles(paths));
+        if (mounted) toast(context, msg);
       }
       await vm.load();
     } catch (e) {
@@ -142,6 +146,34 @@ class _HomePageState extends State<HomePage> {
     if (paths == null || !mounted) return;
     final id = await withProgress(context, () => vm.createFromScan(paths));
     if (id != null && mounted) _open(id);
+  }
+
+  /// Nhập một hoặc nhiều ảnh có sẵn trong thư mục/thư viện của điện thoại.
+  Future<void> _importImages() async {
+    try {
+      final r = await FilePicker.platform
+          .pickFiles(type: FileType.image, allowMultiple: true);
+      final paths = r?.files.map((f) => f.path).whereType<String>().toList();
+      if (paths == null || paths.isEmpty || !mounted) return;
+      final id = await withProgress(context, () => vm.importImages(paths));
+      if (id != null && mounted) _open(id);
+    } catch (e) {
+      if (mounted) toast(context, 'Không nhập được ảnh: $e');
+    }
+  }
+
+  /// Nhập một file PDF có sẵn trong máy.
+  Future<void> _importPdf() async {
+    try {
+      final r = await FilePicker.platform
+          .pickFiles(type: FileType.custom, allowedExtensions: ['pdf']);
+      final path = r?.files.single.path;
+      if (path == null || !mounted) return;
+      final id = await withProgress(context, () => vm.importPdf(path));
+      if (id != null && mounted) _open(id);
+    } catch (e) {
+      if (mounted) toast(context, 'Không nhập được PDF: $e');
+    }
   }
 
   Future<String?> _scanSide(String side) async {
@@ -320,10 +352,26 @@ class _HomePageState extends State<HomePage> {
               child: Row(
                 children: [
                   Expanded(
-                    child: FilledButton.tonalIcon(
-                      onPressed: _scanId,
-                      icon: const Icon(Icons.badge_outlined),
-                      label: const Text('Thẻ ID / CCCD'),
+                    child: _QuickAction(
+                      icon: Icons.add_photo_alternate_outlined,
+                      label: 'Nhập ảnh',
+                      onTap: _importImages,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _QuickAction(
+                      icon: Icons.picture_as_pdf_outlined,
+                      label: 'Nhập PDF',
+                      onTap: _importPdf,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _QuickAction(
+                      icon: Icons.badge_outlined,
+                      label: 'Thẻ ID / CCCD',
+                      onTap: _scanId,
                     ),
                   ),
                 ],
@@ -387,7 +435,7 @@ class _HomePageState extends State<HomePage> {
               const SizedBox(height: 12),
               Text(
                 vm.query.isEmpty
-                    ? 'Chưa có tài liệu nào.\nBấm "Quét" để bắt đầu.'
+                    ? 'Chưa có tài liệu nào.\nBấm "Quét" hoặc nhập ảnh/PDF để bắt đầu.'
                     : 'Không tìm thấy tài liệu phù hợp.',
                 textAlign: TextAlign.center,
               ),
@@ -475,6 +523,54 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Nút lối tắt ở đầu trang chủ: biểu tượng trên, chữ dưới, 3 nút đều nhau.
+class _QuickAction extends StatelessWidget {
+  const _QuickAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.secondaryContainer,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 24, color: cs.onSecondaryContainer),
+              const SizedBox(height: 4),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: cs.onSecondaryContainer,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

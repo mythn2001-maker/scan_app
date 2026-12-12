@@ -39,6 +39,8 @@ class PdfExporter {
         ? TextRecognizer(script: TextRecognitionScript.latin)
         : null;
     final wm = options.watermark.trim();
+    // Hình chèn dùng chung giữa nhiều trang chỉ đọc một lần.
+    final overlayImages = <String, pw.MemoryImage>{};
     final pdf = pw.Document(title: title, creator: 'Scan tài liệu');
 
     try {
@@ -76,6 +78,9 @@ class PdfExporter {
         final pageW = w * s, pageH = h * s;
         final image = pw.MemoryImage(bytes);
         final sp = pg.sig;
+        for (final o in pg.overlays) {
+          overlayImages[o.rel] ??= pw.MemoryImage(await o.file.readAsBytes());
+        }
 
         pdf.addPage(pw.Page(
           pageFormat: PdfPageFormat(pageW, pageH),
@@ -92,6 +97,16 @@ class PdfExporter {
                     width: sp.w * pageW,
                     height: sp.w * pageW / signature.aspect,
                     child: pw.Image(sigImage, fit: pw.BoxFit.fill),
+                  ),
+                ),
+              for (final o in pg.overlays)
+                pw.Positioned(
+                  left: o.x * pageW,
+                  top: o.y * pageH,
+                  child: pw.SizedBox(
+                    width: o.w * pageW,
+                    height: o.w * pageW / o.aspect,
+                    child: pw.Image(overlayImages[o.rel]!, fit: pw.BoxFit.fill),
                   ),
                 ),
               if (wm.isNotEmpty)

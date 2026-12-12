@@ -118,6 +118,18 @@ class DocViewModel extends ChangeNotifier {
   Future<void> removeSignature(PageItem pg) =>
       _guard(() => _repo.clearSignature(pg.id));
 
+  // ------------------------------------------- hình chèn (logo, dấu mộc)
+
+  /// Lưu danh sách hình của trang; [applyToAll] chép sang mọi trang khác.
+  Future<void> saveOverlays(PageItem pg, List<OverlayDraft> drafts,
+          {bool applyToAll = false}) =>
+      _guard(() async {
+        await _repo.saveOverlays(pg, drafts);
+        if (applyToAll) {
+          await _repo.copyOverlaysToOthers(pg.id, [for (final e in pages) e.id]);
+        }
+      });
+
   // ------------------------------------------------------------ xuất
 
   Future<File?> exportPdf(ExportOptions o) => _guard(() async {

@@ -19,7 +19,7 @@ class AppDatabase {
 
     final db = await openDatabase(
       p.join(base.path, 'scan_v2.db'),
-      version: 2,
+      version: 3,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -46,6 +46,7 @@ class AppDatabase {
             sig_w REAL
           )''');
         await db.execute('CREATE INDEX idx_pages_doc ON pages(doc_id, position)');
+        await _createOverlays(db);
       },
       onUpgrade: (db, oldV, newV) async {
         if (oldV < 2) {
@@ -54,8 +55,24 @@ class AppDatabase {
           await db.execute('ALTER TABLE pages ADD COLUMN sig_y REAL');
           await db.execute('ALTER TABLE pages ADD COLUMN sig_w REAL');
         }
+        if (oldV < 3) await _createOverlays(db);
       },
     );
     return AppDatabase._(db, root);
+  }
+
+  /// Hình chèn (logo, dấu mộc...) theo từng trang; xoá trang thì xoá luôn hình.
+  static Future<void> _createOverlays(Database db) async {
+    await db.execute('''
+      CREATE TABLE overlays(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        page_id INTEGER NOT NULL REFERENCES pages(id) ON DELETE CASCADE,
+        path TEXT NOT NULL,
+        x REAL NOT NULL,
+        y REAL NOT NULL,
+        w REAL NOT NULL,
+        aspect REAL NOT NULL
+      )''');
+    await db.execute('CREATE INDEX idx_overlays_page ON overlays(page_id)');
   }
 }

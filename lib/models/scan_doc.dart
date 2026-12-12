@@ -77,6 +77,46 @@ class SigPlacement {
   const SigPlacement(this.x, this.y, this.w);
 }
 
+/// Hình chèn thêm (logo, dấu mộc...) đặt trên một trang, tính theo tỷ lệ (0..1).
+@immutable
+class OverlayItem {
+  final int id;
+  final int pageId;
+  final String rel; // đường dẫn tương đối của file PNG
+  final File file;
+  final double aspect; // rộng / cao
+  final double x; // mép trái
+  final double y; // mép trên
+  final double w; // chiều rộng
+  const OverlayItem({
+    required this.id,
+    required this.pageId,
+    required this.rel,
+    required this.file,
+    required this.aspect,
+    required this.x,
+    required this.y,
+    required this.w,
+  });
+}
+
+/// Một hình sắp lưu: [id] null = hình mới; [newFile] null = giữ file cũ.
+@immutable
+class OverlayDraft {
+  final int? id;
+  final String? newFile;
+  final double aspect;
+  final double x, y, w;
+  const OverlayDraft({
+    this.id,
+    this.newFile,
+    required this.aspect,
+    required this.x,
+    required this.y,
+    required this.w,
+  });
+}
+
 @immutable
 class ScanDoc {
   final int id;
@@ -109,6 +149,7 @@ class PageItem {
   final File origFile;
   final File viewFile;
   final SigPlacement? sig;
+  final List<OverlayItem> overlays;
 
   const PageItem({
     required this.id,
@@ -120,5 +161,6 @@ class PageItem {
     required this.origFile,
     required this.viewFile,
     this.sig,
+    this.overlays = const [],
   });
 }

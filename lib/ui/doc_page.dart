@@ -8,6 +8,7 @@ import '../state/doc_view_model.dart';
 import 'common.dart';
 import 'export_dialog.dart';
 import 'page_canvas.dart';
+import 'overlay_page.dart';
 import 'page_manager_page.dart';
 import 'sign_page.dart';
 import 'signature_pad_page.dart';
@@ -187,6 +188,11 @@ class _DocPageState extends State<DocPage> {
     );
   }
 
+  Future<void> _overlay(PageItem pg) => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => OverlayPage(vm: vm, page: pg)),
+      );
+
   Future<void> _ocr() async {
     final text = await vm.ocr();
     if (text == null || !mounted) return;
@@ -281,6 +287,7 @@ class _DocPageState extends State<DocPage> {
                             file: pages[i].viewFile,
                             signature: vm.signature,
                             placement: pages[i].sig,
+                            overlays: pages[i].overlays,
                           ),
                         ),
                         Padding(
@@ -296,6 +303,15 @@ class _DocPageState extends State<DocPage> {
                                 label: Text(pages[i].sig == null
                                     ? 'Ký tên'
                                     : 'Sửa chữ ký'),
+                              ),
+                              TextButton.icon(
+                                onPressed: busy ? null : () => _overlay(pages[i]),
+                                icon: const Icon(
+                                    Icons.add_photo_alternate_outlined,
+                                    size: 18),
+                                label: Text(pages[i].overlays.isEmpty
+                                    ? 'Chèn hình'
+                                    : 'Sửa hình (${pages[i].overlays.length})'),
                               ),
                             ],
                           ),

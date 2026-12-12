@@ -152,31 +152,92 @@ img.Image _adaptiveBw(img.Image src) {
   return out;
 }
 
+class BakeOverlay {
+  final String path;
+  final double x, y, w; // tỷ lệ so với trang
+  const BakeOverlay(this.path, this.x, this.y, this.w);
+}
+
 class BakeJob {
   final String src;
   final String dst;
-  final String sigPath;
-  final double x, y, w; // tỷ lệ so với trang
-  const BakeJob(this.src, this.dst, this.sigPath, this.x, this.y, this.w);
+  final String? sigPath;
+  final double? sx, sy, sw; // vị trí chữ ký (tỷ lệ so với trang)
+  final List<BakeOverlay> overlays;
+  const BakeJob(this.src, this.dst,
+      {this.sigPath, this.sx, this.sy, this.sw, this.overlays = const []});
 }
 
-/// Dán chữ ký (PNG trong suốt) lên ảnh trang để xuất ảnh JPG.
+/// Dán chữ ký và các hình chèn (PNG trong suốt) lên ảnh trang để xuất JPG.
 void bakeJob(BakeJob j) {
   final page = img.decodeImage(File(j.src).readAsBytesSync());
-  final sig = img.decodeImage(File(j.sigPath).readAsBytesSync());
   if (page == null) throw Exception('Không đọc được ảnh');
-  if (sig == null) {
-    File(j.dst).writeAsBytesSync(img.encodeJpg(page, quality: 90));
-    return;
+
+  void paste(String path, double x, double y, double w) {
+    final im = img.decodeImage(File(path).readAsBytesSync());
+    if (im == null) return;
+    final pw = math.max(8, (page.width * w).round());
+    final ph = math.max(4, (pw * im.height / im.width).round());
+    final r = img.copyResize(im,
+        width: pw, height: ph, interpolation: img.Interpolation.average);
+    img.compositeImage(page, r,
+        dstX: (page.width * x).round(),
+        dstY: (page.height * y).round(),
+        dstW: r.width,
+        dstH: r.height);
   }
-  final sw = math.max(8, (page.width * j.w).round());
-  final sh = math.max(4, (sw * sig.height / sig.width).round());
-  final r = img.copyResize(sig,
-      width: sw, height: sh, interpolation: img.Interpolation.average);
-  img.compositeImage(page, r,
-      dstX: (page.width * j.x).round(),
-      dstY: (page.height * j.y).round(),
-      dstW: r.width,
-      dstH: r.height);
+
+  if (j.sigPath != null && j.sx != null && j.sy != null && j.sw != null) {
+    paste(j.sigPath!, j.sx!, j.sy!, j.sw!);
+  }
+  for (final o in j.overlays) {
+    paste(o.path, o.x, o.y, o.w);
+  }
   File(j.dst).writeAsBytesSync(img.encodeJpg(page, quality: 90));
+}
+
+class OverlayJob {
+  final String src;
+  final String dst;
+  final bool removeWhite;
+  final int maxEdge;
+  const OverlayJob(this.src, this.dst,
+      {this.removeWhite = false, this.maxEdge = 900});
+}
+
+/// Chuẩn bị hình chèn: sửa hướng EXIF, thu nhỏ, lưu PNG có kênh trong suốt.
+/// [removeWhite]: đổi nền trắng thành trong suốt (hợp dấu mộc/logo chụp trên giấy).
+/// Trả về tỷ lệ rộng/cao của hình.
+double overlayJob(OverlayJob j) {
+  var im = img.decodeImage(File(j.src).readAsBytesSync());
+  if (im == null) throw Exception('Không đọc được ảnh');
+  im = img.bakeOrientation(im);
+  im = _fit(im, j.maxEdge);
+  im = im.convert(format: img.Format.uint8, numChannels: 4);
+  if (j.removeWhite) _whiteToAlpha(im);
+  File(j.dst).writeAsBytesSync(img.encodePng(im));
+  return im.width / im.height;
+}
+
+/// Pixel càng gần trắng càng trong suốt; màu mực được tách khỏi nền
+/// để viền dấu không bị loang trắng.
+void _whiteToAlpha(img.Image im) {
+  const lo = 205; // dưới ngưỡng này: giữ nguyên
+  const hi = 248; // từ ngưỡng này: trong suốt hoàn toàn
+  for (var y = 0; y < im.height; y++) {
+    for (var x = 0; x < im.width; x++) {
+      final px = im.getPixel(x, y);
+      final r = px.r.toInt(), g = px.g.toInt(), b = px.b.toInt();
+      final a = px.a.toInt();
+      final m = math.min(r, math.min(g, b));
+      if (m <= lo) continue;
+      if (m >= hi) {
+        im.setPixelRgba(x, y, r, g, b, 0);
+        continue;
+      }
+      final k = (hi - m) / (hi - lo); // 0..1, độ đậm của mực
+      num un(int c) => ((c - 255 * (1 - k)) / k).clamp(0, 255);
+      im.setPixelRgba(x, y, un(r), un(g), un(b), (a * k).round());
+    }
+  }
 }

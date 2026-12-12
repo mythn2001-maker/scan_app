@@ -59,7 +59,30 @@ class DocRepository {
   Future<List<PageItem>> pagesOf(int docId) async {
     final rows = await _db.query('pages',
         where: 'doc_id = ?', whereArgs: [docId], orderBy: 'position, id');
-    return rows.map(_pageFrom).toList();
+    final ovRows = await _db.rawQuery(
+        'SELECT * FROM overlays WHERE page_id IN '
+        '(SELECT id FROM pages WHERE doc_id = ?) ORDER BY id',
+        [docId]);
+    final byPage = <int, List<OverlayItem>>{};
+    for (final r in ovRows) {
+      final o = _overlayFrom(r);
+      (byPage[o.pageId] ??= []).add(o);
+    }
+    return rows.map((r) => _pageFrom(r, byPage[r['id'] as int] ?? const [])).toList();
+  }
+
+  OverlayItem _overlayFrom(Map<String, Object?> m) {
+    final rel = m['path'] as String;
+    return OverlayItem(
+      id: m['id'] as int,
+      pageId: m['page_id'] as int,
+      rel: rel,
+      file: _file(rel),
+      aspect: (m['aspect'] as num).toDouble(),
+      x: (m['x'] as num).toDouble(),
+      y: (m['y'] as num).toDouble(),
+      w: (m['w'] as num).toDouble(),
+    );
   }
 
   ScanDoc _docFrom(Map<String, Object?> m) {
@@ -75,7 +98,7 @@ class DocRepository {
     );
   }
 
-  PageItem _pageFrom(Map<String, Object?> m) {
+  PageItem _pageFrom(Map<String, Object?> m, List<OverlayItem> overlays) {
     final o = m['orig_path'] as String;
     final v = m['view_path'] as String;
     final sx = m['sig_x'] as num?;
@@ -93,6 +116,7 @@ class DocRepository {
       sig: (sx == null || sy == null || sw == null)
           ? null
           : SigPlacement(sx.toDouble(), sy.toDouble(), sw.toDouble()),
+      overlays: overlays,
     );
   }
 
@@ -159,10 +183,12 @@ class DocRepository {
   Future<void> rotatePage(PageItem pg, DocFilter f) async {
     // Xoay xong thì vị trí chữ ký cũ không còn đúng -> gỡ chữ ký của trang.
     await clearSignature(pg.id);
+    await clearOverlays(pg.id);
     await _render(pg, f, (pg.rotation + 90) % 360);
   }
 
   Future<void> deletePage(PageItem pg) async {
+    await clearOverlays(pg.id);
     await _db.delete('pages', where: 'id = ?', whereArgs: [pg.id]);
     await _safeDelete(pg.origFile);
     if (pg.viewRel != pg.origRel) await _safeDelete(pg.viewFile);
@@ -313,14 +339,110 @@ class DocRepository {
       'pages', {'sig_x': null, 'sig_y': null, 'sig_w': null},
       where: 'id = ?', whereArgs: [pageId]);
 
-  /// Tạo ảnh JPG đã dán chữ ký (nếu có) để chia sẻ. Trả về file tạm.
+  /// Tạo ảnh JPG đã dán chữ ký và hình chèn (nếu có) để chia sẻ. Trả về file tạm.
   Future<File> bakedImage(PageItem pg, Signature? sig) async {
-    final s = pg.sig;
-    if (s == null || sig == null) return pg.viewFile;
+    final s = sig == null ? null : pg.sig;
+    if (s == null && pg.overlays.isEmpty) return pg.viewFile;
     final tmp = await getTemporaryDirectory();
     final out = p.join(tmp.path, 'share_${pg.id}_${_stamp()}.jpg');
     await compute(
-        bakeJob, BakeJob(pg.viewFile.path, out, sig.file.path, s.x, s.y, s.w));
+        bakeJob,
+        BakeJob(
+          pg.viewFile.path,
+          out,
+          sigPath: s == null ? null : sig!.file.path,
+          sx: s?.x,
+          sy: s?.y,
+          sw: s?.w,
+          overlays: [
+            for (final o in pg.overlays) BakeOverlay(o.file.path, o.x, o.y, o.w),
+          ],
+        ));
     return File(out);
+  }
+
+  // ------------------------------------------------- hình chèn (logo, dấu)
+
+  /// Xoá file hình nếu không còn dòng nào dùng (hình có thể dùng chung nhiều trang).
+  Future<void> _dropOverlayFileIfUnused(String rel) async {
+    final n = Sqflite.firstIntValue(await _db
+            .rawQuery('SELECT COUNT(*) FROM overlays WHERE path = ?', [rel])) ??
+        0;
+    if (n == 0) await _safeDelete(_file(rel));
+  }
+
+  Future<void> clearOverlays(int pageId) async {
+    final rows = await _db
+        .query('overlays', where: 'page_id = ?', whereArgs: [pageId]);
+    await _db.delete('overlays', where: 'page_id = ?', whereArgs: [pageId]);
+    for (final r in rows) {
+      await _dropOverlayFileIfUnused(r['path'] as String);
+    }
+  }
+
+  /// Lưu toàn bộ danh sách hình của một trang: hình không còn trong
+  /// [drafts] bị xoá, hình có [OverlayDraft.id] được cập nhật, còn lại thêm mới.
+  Future<void> saveOverlays(PageItem pg, List<OverlayDraft> drafts) async {
+    final keep = drafts.map((d) => d.id).whereType<int>().toSet();
+    for (final o in pg.overlays.where((o) => !keep.contains(o.id))) {
+      await _db.delete('overlays', where: 'id = ?', whereArgs: [o.id]);
+      await _dropOverlayFileIfUnused(o.rel);
+    }
+    await _docDir(pg.docId).create(recursive: true);
+    for (var i = 0; i < drafts.length; i++) {
+      final d = drafts[i];
+      String? rel;
+      if (d.newFile != null) {
+        rel = p.join('d${pg.docId}', 'ov_${_stamp()}_$i.png');
+        await File(d.newFile!).copy(_file(rel).path);
+      }
+      if (d.id == null) {
+        await _db.insert('overlays', {
+          'page_id': pg.id,
+          'path': rel!,
+          'x': d.x,
+          'y': d.y,
+          'w': d.w,
+          'aspect': d.aspect,
+        });
+      } else {
+        await _db.update(
+            'overlays',
+            {
+              if (rel != null) 'path': rel,
+              'x': d.x,
+              'y': d.y,
+              'w': d.w,
+              'aspect': d.aspect,
+            },
+            where: 'id = ?',
+            whereArgs: [d.id]);
+        if (rel != null) {
+          final old = pg.overlays.where((o) => o.id == d.id);
+          if (old.isNotEmpty) await _dropOverlayFileIfUnused(old.first.rel);
+        }
+      }
+    }
+  }
+
+  /// Chép các hình của trang [fromPageId] sang mọi trang còn lại trong tài liệu
+  /// (thay thế hình đang có ở các trang đó). Các trang dùng chung một file hình.
+  Future<void> copyOverlaysToOthers(int fromPageId, List<int> otherPageIds) async {
+    final src = await _db
+        .query('overlays', where: 'page_id = ?', whereArgs: [fromPageId]);
+    for (final pid in otherPageIds) {
+      if (pid == fromPageId) continue;
+      await clearOverlays(pid);
+      for (final r in src) {
+        await _db.insert('overlays', {
+          'page_id': pid,
+          'path': r['path'],
+          'x': r['x'],
+          'y': r['y'],
+          'w': r['w'],
+          'aspect': r['aspect'],
+        });
+      }
+    }
   }
 }

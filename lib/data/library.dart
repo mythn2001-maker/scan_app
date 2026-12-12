@@ -13,17 +13,29 @@ extension Library on DocRepository {
   Future<List<Map<String, Object?>>> trashed() => adb.db.query('docs',
       where: 'deleted_at IS NOT NULL', orderBy: 'deleted_at DESC');
 
-  Future<List<Map<String, Object?>>> _rows(int docId) => adb.db.query('pages',
-      where: 'doc_id = ?', whereArgs: [docId], orderBy: 'position, id');
+  /// Các dòng trang của tài liệu, mỗi dòng kèm khoá 'overlays' (hình chèn).
+  Future<List<Map<String, Object?>>> _rows(int docId) async {
+    final pages = await adb.db.query('pages',
+        where: 'doc_id = ?', whereArgs: [docId], orderBy: 'position, id');
+    final out = <Map<String, Object?>>[];
+    for (final r in pages) {
+      final ovs = await adb.db.query('overlays',
+          where: 'page_id = ?', whereArgs: [r['id']], orderBy: 'id');
+      out.add({...r, 'overlays': ovs});
+    }
+    return out;
+  }
 
   /// Tạo tài liệu mới từ các dòng trang; [bytes] đọc nội dung ảnh theo đường dẫn.
   Future<void> _insert(Map<String, Object?> doc, List<Map<String, Object?>> pages,
       Future<List<int>> Function(String rel) bytes) async {
     final id = await adb.db.insert('docs', {...doc}..remove('id'));
+    final copied = <String, String>{}; // hình chèn dùng chung chỉ chép một lần
     try {
       await Directory(_abs('d$id')).create(recursive: true);
       for (var i = 0; i < pages.length; i++) {
         final row = {...pages[i]}..remove('id');
+        final ovs = (row.remove('overlays') as List?) ?? const [];
         final orig = row['orig_path'] as String;
         final view = row['view_path'] as String;
         final o = p.join('d$id', 'o_$i.jpg');
@@ -35,7 +47,25 @@ extension Library on DocRepository {
         }
         row.addAll(
             {'doc_id': id, 'position': i, 'orig_path': o, 'view_path': v});
-        await adb.db.insert('pages', row);
+        final pageId = await adb.db.insert('pages', row);
+        for (final raw in ovs) {
+          final ov = Map<String, Object?>.from(raw as Map);
+          final src = ov['path'] as String;
+          var dst = copied[src];
+          if (dst == null) {
+            dst = p.join('d$id', 'ov_${copied.length}.png');
+            await File(_abs(dst)).writeAsBytes(await bytes(src));
+            copied[src] = dst;
+          }
+          await adb.db.insert('overlays', {
+            'page_id': pageId,
+            'path': dst,
+            'x': ov['x'],
+            'y': ov['y'],
+            'w': ov['w'],
+            'aspect': ov['aspect'],
+          });
+        }
       }
     } catch (_) {
       await purge(id);
@@ -84,6 +114,9 @@ extension Library on DocRepository {
       for (final r in pages) {
         files.add(r['orig_path'] as String);
         files.add(r['view_path'] as String);
+        for (final o in r['overlays'] as List) {
+          files.add((o as Map)['path'] as String);
+        }
       }
       list.add({'doc': d, 'pages': pages});
     }
