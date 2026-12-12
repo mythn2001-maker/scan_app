@@ -9,17 +9,21 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Tìm thư mục dự án
         run: |
-          P=$(find . -name pubspec.yaml -not -path "*/.*" | head -n 1)
-          if [ -z "$P" ]; then
-            echo "Không thấy pubspec.yaml trong repository. Các file hiện có:"
-            find . -not -path "./.git/*" | head -n 60
+          # Thư mục dự án là nơi có cả pubspec.yaml và lib/main.dart; ưu tiên thư mục nông nhất.
+          DIR=$(find . -name pubspec.yaml -not -path '*/.*' -not -path '*/build/*' -printf '%d %h\n' \
+            | sort -k1,1n -k2 \
+            | while read -r _ d; do if [ -f "$d/lib/main.dart" ]; then echo "$d"; fi; done \
+            | sed -n '1p')
+          if [ -z "$DIR" ]; then
+            echo "::error::Không tìm thấy pubspec.yaml kèm lib/main.dart"
             exit 1
           fi
-          echo "PROJECT_DIR=$(dirname $P)" >> $GITHUB_ENV
+          echo "Thư mục dự án: $DIR"
+          echo "PROJECT_DIR=$DIR" >> "$GITHUB_ENV"
 
       - uses: actions/setup-java@v5
         with:
@@ -32,28 +36,89 @@ jobs:
           cache: true
 
       - name: Tạo khung Android (không đụng vào code trong lib/)
+        working-directory: ${{ env.PROJECT_DIR }}
         run: |
           flutter create --platforms=android --org com.example --project-name scan_app /tmp/scaffold
           cp -r /tmp/scaffold/android ./android
 
       - name: Cấu hình Android (quyền camera, minSdk)
+        working-directory: ${{ env.PROJECT_DIR }}
         run: |
           sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA"/>\n    <application#' android/app/src/main/AndroidManifest.xml
           sed -i 's/flutter\.minSdkVersion/24/' android/app/build.gradle*
           grep -n "minSdk" android/app/build.gradle*
 
+      # ML Kit tham chiếu cả bộ nhận dạng Trung/Nhật/Hàn/Devanagari mà app không dùng.
+      - name: Bỏ qua lớp ML Kit không dùng (sửa lỗi R8)
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          cat >> android/app/proguard-rules.pro <<'EOF'
+          -dontwarn com.google.mlkit.vision.text.chinese.**
+          -dontwarn com.google.mlkit.vision.text.devanagari.**
+          -dontwarn com.google.mlkit.vision.text.japanese.**
+          -dontwarn com.google.mlkit.vision.text.korean.**
+          EOF
+          F=$(ls android/app/build.gradle* | head -n 1)
+          printf '\nandroid { buildTypes { getByName("release") { proguardFiles("proguard-rules.pro") } } }\n' >> "$F"
+
       # Dùng khoá ký cố định để cài đè bản mới không bị báo xung đột chữ ký.
       - name: Dùng khoá ký cố định
+        working-directory: ${{ env.PROJECT_DIR }}
         run: |
           mkdir -p ~/.android
           cp ci/debug.keystore ~/.android/debug.keystore
 
+      # Lưu lại thư viện đã tải để lần sau không phải tải lại.
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('**/pubspec.yaml') }}
+          restore-keys: gradle-${{ runner.os }}-
+
+      # Maven Central hay trả lỗi 429 cho máy GitHub, nên ưu tiên bản sao của Google.
+      - name: Thêm mirror Maven Central
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle <<'EOF'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+
+          beforeSettings { settings ->
+              settings.pluginManagement.repositories {
+                  maven { url = mirror }
+                  google()
+                  gradlePluginPortal()
+              }
+              settings.dependencyResolutionManagement.repositories {
+                  maven { url = mirror }
+                  google()
+              }
+          }
+
+          // Chỉ áp dụng cho build chính, không đụng vào build phụ của Flutter.
+          if (gradle.parent == null) {
+              allprojects {
+                  buildscript.repositories { maven { url = mirror } }
+                  repositories { maven { url = mirror } }
+              }
+          }
+          EOF
+
       - run: flutter pub get
+        working-directory: ${{ env.PROJECT_DIR }}
 
       - name: Build APK (tách theo CPU để nhẹ)
-        run: flutter build apk --release --split-per-abi --split-debug-info=build/symbols
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          for i in 1 2 3; do
+            flutter build apk --release --split-per-abi --split-debug-info=build/symbols && exit 0
+            echo "Lần $i thất bại, chờ 60 giây rồi thử lại..."
+            sleep 60
+          done
+          exit 1
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: scan-app-apk
-          path: build/app/outputs/flutter-apk/*-release.apk
+          path: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/*-release.apk
