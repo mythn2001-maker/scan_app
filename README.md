@@ -1,49 +1,110 @@
-# Scan tài liệu v1.6 (Flutter)
+# Khái toán XD
 
-Quét giấy tờ (tự tìm viền, nắn phẳng), bộ lọc, quản lý trang, thẻ ID/CCCD lên A4, ký tên, OCR tiếng Việt offline, xuất PDF nhẹ hoặc PDF tìm kiếm được.
+App Flutter nội bộ: báo giá thiết kế, báo giá thi công, quản lý thông tin/tiến độ/chi phí công trình, xuất PDF và Excel.
 
-## Mới ở v1.6
-- **Khôi phục từ file** chọn được cả bản sao lưu (.zip), file PDF và ảnh (JPG, PNG, WebP, BMP) đã lưu trong máy. Mỗi PDF thành một tài liệu, các ảnh đã chọn gộp thành một tài liệu.
-- **Nhập ảnh / Nhập PDF** ngay ở trang chủ: chọn file hoặc hình có sẵn từ thư mục/thư viện của điện thoại. Hàng nút ở trang chủ được căn lại thành 3 nút đều nhau (Nhập ảnh, Nhập PDF, Thẻ ID / CCCD).
-- **Chèn hình (logo, dấu mộc)** giống chữ ký: nút "Chèn hình" ở mỗi trang. Chọn ảnh từ máy, kéo đặt vị trí, chỉnh cỡ, có thể chèn nhiều hình trên một trang, tuỳ chọn "Xoá nền trắng" cho dấu mộc/logo chụp trên giấy, và "Áp dụng cho tất cả trang". Hình là lớp phủ, được in vào PDF và JPG khi xuất, và được giữ khi sao lưu, gộp, tách tài liệu.
-- CSDL nâng lên phiên bản 3 (thêm bảng `overlays`, tự nâng cấp từ v1.5, không mất dữ liệu).
+## Build APK bằng GitHub Actions
+1. Đẩy toàn bộ nội dung thư mục này lên repo GitHub (nhánh `main`), nhớ có `.github/workflows/build_apk.yml` ở gốc repo.
+2. Tab **Actions** → **Build APK** (tự chạy khi push, hoặc *Run workflow*).
+3. Chạy xong, tải artifact `xaydung-calc-apk` → `app-release.apk`.
 
-## Mới ở v1.3
-- **PDF tìm kiếm được**: OCR trên máy rồi chèn lớp chữ vô hình đúng vị trí, mở bằng trình đọc PDF là tìm/sao chép được chữ.
-- **Ký tên**: vẽ chữ ký một lần, kéo đặt vào từng trang, chỉnh cỡ. Chữ ký là lớp phủ (không sửa ảnh gốc), được in vào PDF và ảnh JPG khi xuất.
-- **Chữ mờ đóng dấu** (watermark, hỗ trợ tiếng Việt) khi xuất PDF.
-- **Thư mục**: chuyển tài liệu vào thư mục, lọc nhanh bằng chip ở trang chủ.
-- Ảnh thu nhỏ/nén dùng nội suy trung bình nên chữ nét hơn.
-- CSDL nâng lên phiên bản 2 (tự nâng cấp từ v1.2, không mất dữ liệu).
+Thư mục `android/` do workflow tự tạo. Tên app và icon lấy từ `android_res/`
+(ảnh logo gốc: `branding/logo_1024.png`). Font Roboto (Apache 2.0) trong `assets/fonts/` dùng cho PDF.
+Workflow có chạy `flutter test` (chặn build nếu test lỗi) và `flutter analyze` (chỉ báo cáo).
 
-## Từ v1.2
-APK tách theo CPU, khoá ký cố định, 4 bộ lọc, quản lý trang kéo thả, thẻ ID/CCCD, xoá có hoàn tác, tìm kiếm, chế độ tối.
+## Cập nhật và chuyển dữ liệu
 
-## Kiến trúc
-```
-lib/
-  models/    scan_doc.dart            # dữ liệu bất biến + enum
-  data/      app_database.dart        # SQLite (có migration)
-             doc_repository.dart      # nguồn dữ liệu duy nhất (DB + file ảnh)
-             settings_store.dart
-  services/  overlay_service.dart     # chuẩn bị hình chèn (PNG trong suốt)
-             image_jobs.dart          # lọc/xoay/nén/dán chữ ký, chạy trong isolate
-             pdf_exporter.dart        # PDF + OCR + chữ ký + watermark
-             signature_service.dart, ocr_service.dart
-  state/     home_view_model.dart, doc_view_model.dart, app_scope.dart
-  ui/        home_page, doc_page, page_manager_page, sign_page, overlay_page,
-             signature_pad_page, export_dialog, page_canvas, common
-assets/fonts/BeVietnamPro-Regular.ttf  # font tiếng Việt cho PDF (SIL OFL, xem OFL.txt)
-```
-Luồng một chiều: UI -> ViewModel -> Repository -> (DB/file) -> state mới -> UI vẽ lại.
+**Đang dùng "Khái toán XD 2":** cài APK mới đè lên, không gỡ app. Dữ liệu giữ nguyên.
 
-## Lấy APK (không cần cài Flutter)
-1. GitHub -> repository `scan_app` (Private) -> tải TOÀN BỘ nội dung thư mục này lên (gồm `.github/`, `ci/`, `assets/`).
-2. Tab **Actions** -> **Build APK** -> **Run workflow**, chờ 5-10 phút.
-3. Mở lần chạy xong -> **Artifacts** -> tải `scan-app-apk` -> giải nén -> cài `app-arm64-v8a-release.apk`.
+**Còn bản cũ (trước "XD 2") trên máy:** đây là app riêng nên Android không cho đọc dữ liệu của nhau.
+Chuyển một lần: bản cũ → Sao lưu → Xuất file sao lưu; bản mới → Sao lưu → Khôi phục từ file.
+Kiểm tra công trình, ảnh nhật ký, danh bạ thợ, hệ số/đơn giá và thông tin công ty, rồi mới gỡ bản cũ.
+Công trình trùng thì giữ bản sửa gần nhất. Hệ số/đơn giá và thông tin công ty đã nhập ở bản mới không bị ghi đè.
 
-## Lưu ý
-- Cài đè lên v1.2 được (cùng khoá ký). Nếu đang dùng v1.1 thì gỡ đi trước và xuất PDF những tài liệu cần giữ.
-- `ci/debug.keystore` chỉ dùng cho app cá nhân. Giữ repository ở chế độ Private.
-- OCR chạy hoàn toàn trên máy, không gửi ảnh ra mạng.
-- Chưa có: khoá PDF bằng mật khẩu (thư viện `pdf` không có sẵn mã hoá).
+**Không được đổi** khi phát hành bản mới: khóa ký (`signing/`) và tên gói `vn.khaitoan.xaydung_calc`
+(`--org`, `--project-name` trong workflow). Mỗi lần phát hành, tăng `version` trong `pubspec.yaml`
+và `lib/version.dart`. `versionCode` do workflow tự tăng; số sau dấu `+` chỉ dùng khi build tay.
+
+## Việc nên làm sau khi cài v1.7
+
+### 1. Cố định phiên bản thư viện (làm một lần)
+Repo chưa có `pubspec.lock` nên mỗi lần build có thể kéo thư viện bản mới.
+- Chạy workflow một lần, tải artifact `pubspec-lock`, chép file `pubspec.lock` vào gốc repo rồi commit.
+- Mở log của lần chạy đó, tìm dòng `flutter --version` để biết phiên bản Flutter đang dùng,
+  rồi thêm `flutter-version: 'x.y.z'` (đúng số đó) vào bước `subosito/flutter-action` trong workflow.
+
+### 2. Chuyển khóa ký sang GitHub Secrets (giữ nguyên khóa để app cập nhật không mất dữ liệu)
+Hiện khóa nằm trong `signing/debug.keystore`. Workflow đã hỗ trợ cả hai cách, ưu tiên Secrets:
+1. Trên máy có file `signing/debug.keystore`, chạy: `base64 -w0 signing/debug.keystore`
+2. GitHub → Settings → Secrets and variables → Actions → New repository secret,
+   tên `KEYSTORE_BASE64`, dán chuỗi vừa tạo.
+3. Chạy workflow. Bước "Kiểm tra chữ ký" so với `signing/sha256.txt` phải đạt, nghĩa là khóa không đổi.
+4. Khi đạt, xoá `signing/debug.keystore` khỏi repo (giữ lại `signing/sha256.txt`) và cất một bản ngoại tuyến.
+   Không tạo khóa mới nếu chưa sao lưu dữ liệu, vì đổi khóa buộc phải gỡ app cũ.
+Giữ repo ở chế độ **Private**.
+
+## Lịch sử phiên bản
+
+### v2.1
+- Đổi tên app thành "Khái toán XD"; các bản sau cài đè lên.
+- Tự lưu bản "Trước khi cập nhật" khi mở phiên bản mới (giữ 3 bản).
+- Màn hình trống có nút "Chuyển dữ liệu từ bản cũ"; menu Sao lưu hiện số phiên bản.
+- Workflow tự tăng `versionCode` và kiểm tra tên gói trước khi xuất APK.
+
+### v2.0
+- **Tạo nhanh hạng mục**: ở màn hình báo giá, nút "Tạo nhanh" cạnh "Thêm". Nhập dài, rộng, số lầu, chọn móng, mái,
+  tầng hầm, sân thượng thì app tạo sẵn các hạng mục (móng, trệt, lầu 1..n, mái...) với hệ số lấy từ bảng
+  "Hệ số và đơn giá". Hạng mục được thêm vào danh sách hiện có và sửa được như bình thường.
+- **Dự toán chi theo nhóm** (Vật tư, Nhân công, Thiết bị, Khác): nút "Dự toán chi" trong mục Dòng tiền.
+  Mỗi nhóm hiện "đã chi / dự toán", chuyển cam khi đã chi từ 80% và đỏ khi vượt. Khi thêm hoặc sửa khoản chi làm
+  vượt, app báo ngay. Thẻ công trình ở màn hình chính ghi các nhóm chi vượt dự toán.
+- **Nhắc việc bằng thông báo** (biểu tượng chuông trên màn hình chính): nhắc trước 1 ngày và đúng ngày cho giai đoạn
+  đến hạn, ngày khởi công, ngày hoàn thành dự kiến; giai đoạn hoặc công trình trễ hạn được nhắc một lần mỗi khi
+  mở app. Chọn giờ nhắc từ 6 đến 20 giờ, có nút gửi thông báo thử. Lịch nhắc tự đặt lại sau mỗi thay đổi dữ liệu
+  và được Android giữ lại sau khi khởi động máy.
+- Thông báo dùng gói `flutter_local_notifications` 22.x (cần Flutter 3.38.1 trở lên). Workflow chạy thêm
+  `tools/patch_android.py` để bật desugaring và khai báo receiver trong `android/`, vì thư mục này được sinh lại
+  mỗi lần build. Nếu script báo thiếu mục nào thì build dừng và nói rõ mục đó.
+- Lưu ý khi dùng: Android 13 trở lên hỏi quyền thông báo khi bật. Nhắc việc đặt ở chế độ không chính xác tuyệt đối
+  nên có thể lệch vài phút; một số hãng máy (Xiaomi, Oppo, Samsung...) có chế độ tiết kiệm pin làm trễ hoặc chặn
+  thông báo, khi đó cần cho app chạy nền không bị hạn chế. Nhắc việc chỉ dựa trên ngày đã nhập
+  (ngày kết thúc từng giai đoạn trong Gantt, ngày khởi công và hoàn thành dự kiến trong thông tin công trình).
+
+### v1.9
+- Báo giá thiết kế và thi công đều có **chiết khấu** (theo % hoặc theo số tiền, không vượt quá tổng) và **VAT**
+  (chọn nhanh 8% hoặc 10%, hoặc nhập tỷ lệ khác). VAT tính trên phần sau chiết khấu. Mỗi báo giá có thiết lập riêng.
+- Thêm **số tiền bằng chữ** ở màn hình báo giá, PDF và văn bản sao chép.
+- Tổng sau chiết khấu và VAT được dùng cho: thẻ công trình ở màn hình chính, chia đợt thanh toán, dòng tiền
+  (giá trị thi công, còn phải thu) và sheet Excel tổng hợp.
+- PDF: thêm số điện thoại khách, ngày hết hiệu lực cụ thể (tính từ ngày lập), số trang.
+- Dọn dữ liệu cũ trong SharedPreferences (công trình, công ty, bản thô lỗi cũ). Chỉ xoá khi dữ liệu mới đọc sạch
+  và đã có bản tự lưu. Sau bước này không hạ cấp về v1.7 trở xuống được nữa nếu không khôi phục từ file sao lưu.
+- Cấu hình hệ số, đơn giá và danh bạ thợ vẫn nằm trong SharedPreferences (dung lượng nhỏ).
+- Lưu ý: báo giá đã xuất PDF trước v1.9 không bị ảnh hưởng. Công trình cũ mặc định không có chiết khấu và VAT,
+  nên tổng tiền giữ nguyên như trước.
+
+### v1.8
+- Dữ liệu công trình và thông tin công ty chuyển từ SharedPreferences sang file JSON trong thư mục `data/` của app.
+  Lần mở đầu tiên app tự chuyển dữ liệu cũ; khóa cũ trong SharedPreferences vẫn được giữ làm bản dự phòng
+  (sẽ dọn ở v1.9 sau khi chạy ổn định).
+- Ghi nguyên tử: ghi file tạm rồi đổi tên, bản trước chép sang `.bak`. File chính hỏng thì tự dùng `.bak`.
+- Ghi có trì hoãn 0,5 giây: gõ liên tục chỉ ghi một lần, rời app là ghi ngay (trước đây ghi lại toàn bộ sau mỗi ký tự).
+- Tự lưu mỗi ngày một bản (giữ 7 bản). Trước khi khôi phục từ file hoặc từ bản tự lưu, app lưu thêm bản
+  "Trước khi khôi phục" (giữ 3 bản). Xem và khôi phục: Sao lưu → Bản tự lưu trong máy.
+- Bản tự lưu nằm trong bộ nhớ của app, mất khi gỡ app. Muốn giữ lâu dài vẫn cần Sao lưu → Xuất file sao lưu.
+  Bản tự lưu không gồm ảnh nhật ký.
+
+### v1.7
+- Đọc dữ liệu an toàn: một công trình lỗi không còn làm app kẹt ở màn hình chờ. Công trình lỗi bị bỏ qua,
+  dữ liệu gốc được giữ lại và xuất được qua Sao lưu → Xuất dữ liệu lỗi.
+- Sao lưu dạng `.zip` (ảnh lưu nhị phân, gọn hơn). Vẫn khôi phục được file `.json` của bản cũ.
+- Khôi phục: kiểm tra toàn bộ file trước, hợp lệ mới ghi ảnh, danh bạ và gộp công trình.
+- Chia đợt thanh toán làm tròn đến nghìn đồng, đợt cuối nhận phần dư nên tổng luôn khớp.
+  Màn hình Hệ số và đơn giá cảnh báo khi tổng tỷ lệ các đợt khác 100%.
+- PDF: bảng so sánh gói chỉ hiện khi đã chọn gói (tránh lệch giá với mục Chi phí), các mục tự đánh số lại.
+- Tiến độ chung tính theo tỷ trọng từng giai đoạn (chạm tên giai đoạn để đặt; mặc định 1, kết quả như cũ).
+- Nhân bản công trình đặt lại tiến độ và ngày.
+- Ghim `archive` ở nhánh 3.x; thêm test và `flutter analyze` vào CI; khóa ký đọc từ Secrets nếu có.
+
+### v1.3
+- Bản cài song song bản cũ (tên "Khái toán XD 2").
+- Sao lưu: nút trên màn hình chính → Xuất file sao lưu.
